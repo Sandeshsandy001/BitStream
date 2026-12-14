@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#09090b" />
+  <title>BitStream P2P — Tactile Lossless WebRTC File Transfer</title>
+  <script>
+    try {
+      var savedTheme = localStorage.getItem('bitstream_theme');
+      if (savedTheme === 'light' || savedTheme === 'dark') {
+        document.documentElement.dataset.theme = savedTheme;
+      }
+    } catch (e) {}
+  </script>
+  <link rel="stylesheet" href="/styles.css" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" crossorigin="anonymous" defer></script>
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <div id="magnet-overlay" class="magnet-portal-hint" hidden aria-hidden="true">
+    <div class="magnet-reticle">
+      <span class="micro-label">MAGNETIC DROP PORTAL</span>
+      <strong>RELEASE TO MOUNT TRANSFER QUEUE</strong>
+    </div>
+  </div>
+
+  <div class="app-shell">
+    <!-- Compact Industrial Header & Accessibility Strip -->
+    <header class="top-bar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <span class="brand-dot"></span>
+        </div>
+        <div>
+          <h1>BITSTREAM <span class="brand-accent">// P2P</span></h1>
+          <p class="brand-subtitle">Bit-exact WebRTC · Zero-RAM disk pipeline</p>
+        </div>
+      </div>
+
+      <div class="top-controls">
+        <div class="status-cluster" aria-live="polite">
+          <span id="ws-badge" class="badge badge-neutral">SIGNALING: INIT</span>
+          <span id="ice-badge" class="badge badge-neutral" hidden>ICE: IDLE</span>
+          <span id="wakelock-badge" class="badge badge-amber" hidden>WAKE LOCK</span>
+          <span id="engine-badge" class="badge badge-neutral">STORAGE: DETECTING</span>
+        </div>
+
+        <div class="hardware-strip">
+          <label class="compact-control" title="Receiver Storage Engine">
+            <span class="micro-label">ENGINE</span>
+            <select id="receiver-mode-select" class="compact-select" aria-label="Receiver Storage Engine">
+              <option value="auto">Auto</option>
+              <option value="tier1">Tier 1: Disk</option>
+              <option value="tier2">Tier 2: SW</option>
+            </select>
+          </label>
+
+          <div id="lan-selector-row" class="compact-control" hidden>
+            <span class="micro-label">QR HOST</span>
+            <select id="lan-ip-select" class="compact-select" aria-label="QR Host Target"></select>
+          </div>
+
+          <button id="theme-toggle-btn" class="sfx-btn" type="button" aria-pressed="false" title="Switch Light / Dark mode">
+            <span id="theme-icon" aria-hidden="true">◐</span>
+            <span id="theme-label">DARK</span>
+          </button>
+
+          <button id="sfx-toggle-btn" class="sfx-btn" type="button" aria-pressed="true" title="Toggle synthesized tactile audio & haptics">
+            <span class="sfx-led"></span>
+            <span id="sfx-label">SFX: ON</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <div id="global-alert" class="alert-banner" role="alert" hidden></div>
+
+    <div id="tier3-warning" class="alert-banner alert-warning" role="alert" hidden>
+      <strong>INSECURE HTTP CONTEXT:</strong> Service Worker streaming and File System Access require HTTPS (or <code>localhost</code>). Falling back to in-memory <code>Blob</code> buffering — deploy behind HTTPS for 20 GB+ transfers.
+    </div>
+
+    <!-- Interactive Spatial Transfer Stage -->
+    <section class="stage-card" aria-label="Spatial transfer link stage">
+      <div class="stage-meta-top">
+        <span class="micro-label">01 // SPATIAL LINK STAGE</span>
+        <span id="diagnostics-detail" class="micro-label muted-mono">DTLS 1.3 · ORDERED SCTP</span>
+      </div>
+      <canvas id="transfer-stage" class="stage-canvas"></canvas>
+    </section>
+
+    <!-- Pairing View: Tactile Mechanical PIN / QR Flip Modules -->
+    <main id="pairing-view" class="grid-two">
+      <section class="card" aria-labelledby="create-heading">
+        <div class="card-header">
+          <div>
+            <span class="micro-label">HOST MODULE</span>
+            <h2 id="create-heading">Start Session</h2>
+          </div>
+          <span class="mono-pill">2-PEER LOCK</span>
+        </div>
+
+        <div id="create-controls" class="stack-md">
+          <p class="muted">Generate a hardware-styled 6-digit pairing PIN and scannable QR code.</p>
+
+          <details class="advanced-toggle">
+            <summary>Optional: Custom Room Code / Extra Passcode</summary>
+            <div class="advanced-fields">
+              <label class="field">
+                <span>Custom Room Code (4–16 alphanumeric)</span>
+                <input id="custom-room-input" type="text" maxlength="16" placeholder="Leave blank for random 6-digit PIN" autocomplete="off" />
+              </label>
+              <label class="field">
+                <span>Optional Secondary Passcode</span>
+                <input id="custom-passcode-input" type="password" maxlength="32" placeholder="Optional extra lock" autocomplete="new-password" />
+              </label>
+            </div>
+          </details>
+
+          <button id="create-session-btn" class="btn btn-primary btn-lg" type="button">
+            Create Pairing PIN &amp; QR
+          </button>
+        </div>
+
+        <div id="active-pin-panel" class="stack-md" hidden>
+          <div class="segmented-switch" role="tablist" aria-label="Host display mode">
+            <button id="host-mode-pin-btn" class="seg-btn active" type="button" role="tab" aria-selected="true">PIN KEYCAPS</button>
+            <button id="host-mode-qr-btn" class="seg-btn" type="button" role="tab" aria-selected="false">QR SCAN</button>
+          </div>
+
+          <div class="flip-stage">
+            <div id="host-flip-card" class="flip-card">
+              <!-- Front Face: Mechanical Keycap PIN -->
+              <div class="flip-face flip-front">
+                <div class="keycap-display-wrap">
+                  <div id="display-pin" class="sr-only" aria-label="Session pairing code">------</div>
+                  <div id="display-pin-tiles" class="keycap-row" title="Click to copy PIN"></div>
+                </div>
+                <p id="pin-meta-note" class="muted small-text center-text">
+                  Locked to 2 peers · Expires in 10 min if unpaired
+                </p>
+              </div>
+
+              <!-- Back Face: QR Matrix -->
+              <div class="flip-face flip-back">
+                <div class="qr-box">
+                  <div id="qr-canvas" class="qr-frame" aria-label="QR code to join session"></div>
+                  <span class="micro-label">SCAN TO AUTO-JOIN</span>
+                </div>
+                <p id="lan-http-note" class="small-text text-amber center-text" hidden>
+                  Local HTTP LAN links use Blob fallback on phones unless behind HTTPS.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div class="action-row">
+            <button id="copy-link-btn" class="btn btn-secondary flex-1" type="button">Copy Invite Link</button>
+            <button id="cancel-session-btn" class="btn btn-danger-ghost" type="button">Close</button>
+          </div>
+          <div id="invite-url-preview" class="invite-url-preview mono-text" hidden></div>
+        </div>
+      </section>
+
+      <section class="card" aria-labelledby="join-heading">
+        <div class="card-header">
+          <div>
+            <span class="micro-label">CLIENT MODULE</span>
+            <h2 id="join-heading">Join Session</h2>
+          </div>
+          <div class="segmented-switch compact-switch" role="tablist" aria-label="Join input mode">
+            <button id="join-mode-pin-btn" class="seg-btn active" type="button" role="tab" aria-selected="true">6-DIGIT</button>
+            <button id="join-mode-custom-btn" class="seg-btn" type="button" role="tab" aria-selected="false">CUSTOM</button>
+          </div>
+        </div>
+
+        <form id="join-form" class="stack-md" novalidate>
+          <div id="join-keycaps-wrap" class="keycap-entry-wrap">
+            <div id="join-keycaps" class="keycap-row" aria-label="6-digit PIN mechanical keypad">
+              <input class="keycap-input" type="text" inputmode="numeric" maxlength="1" data-idx="0" aria-label="PIN digit 1" autocomplete="one-time-code" />
+              <input class="keycap-input" type="text" inputmode="numeric" maxlength="1" data-idx="1" aria-label="PIN digit 2" />
+              <input class="keycap-input" type="text" inputmode="numeric" maxlength="1" data-idx="2" aria-label="PIN digit 3" />
+              <span class="keycap-dash" aria-hidden="true">—</span>
+              <input class="keycap-input" type="text" inputmode="numeric" maxlength="1" data-idx="3" aria-label="PIN digit 4" />
+              <input class="keycap-input" type="text" inputmode="numeric" maxlength="1" data-idx="4" aria-label="PIN digit 5" />
+              <input class="keycap-input" type="text" inputmode="numeric" maxlength="1" data-idx="5" aria-label="PIN digit 6" />
+            </div>
+            <span class="micro-label muted-mono center-text">TYPE OR PASTE 6-DIGIT PIN / INVITE LINK</span>
+          </div>
+
+          <label id="join-custom-wrap" class="field" hidden>
+            <span>Room Code (Alphanumeric)</span>
+            <input
+              id="join-pin-input"
+              class="pin-input"
+              type="text"
+              maxlength="16"
+              placeholder="LAB42X"
+              autocomplete="off"
+            />
+          </label>
+
+          <label id="join-passcode-wrap" class="field" hidden>
+            <span>Room Passcode Required</span>
+            <input
+              id="join-passcode-input"
+              type="password"
+              maxlength="32"
+              placeholder="Enter session passcode"
+              autocomplete="current-password"
+            />
+          </label>
+
+          <button id="join-session-btn" class="btn btn-primary btn-lg" type="submit">
+            Connect to Peer
+          </button>
+        </form>
+
+        <div class="info-callout">
+          <strong>32-Byte Session Persistence:</strong> Tab refreshes and brief Wi-Fi drops rejoin automatically without re-entering a PIN.
+        </div>
+      </section>
+    </main>
+
+    <!-- Active Workspace View -->
+    <section id="workspace-view" class="stack-lg" hidden>
+      <div class="card peer-banner">
+        <div class="peer-banner-left">
+          <div class="peer-dot" id="peer-online-dot"></div>
+          <div>
+            <div class="peer-title-row">
+              <strong id="peer-device-label">Paired Peer</strong>
+              <span id="session-code-pill" class="mono-pill">PIN: ------</span>
+            </div>
+            <p id="peer-status-detail" class="muted small-text">Establishing WebRTC DataChannels…</p>
+          </div>
+        </div>
+
+        <div class="peer-banner-actions">
+          <button id="leave-room-btn" class="btn btn-danger-ghost" type="button">Leave Session</button>
+        </div>
+      </div>
+
+      <div class="grid-two">
+        <!-- Outbound Sender Cartridge Bay -->
+        <section class="card transfer-panel" aria-labelledby="send-heading">
+          <div class="card-header">
+            <div>
+              <span class="micro-label">OUTBOUND BAY</span>
+              <h2 id="send-heading">Send Raw Media</h2>
+            </div>
+            <span id="outbound-count-pill" class="mono-pill">0 QUEUED</span>
+          </div>
+
+          <div id="drop-zone" class="drop-zone" tabindex="0" role="button" aria-label="Select or drop files to send">
+            <input id="file-input" type="file" multiple hidden />
+            <div class="drop-zone-icon" aria-hidden="true">⬆</div>
+            <p class="drop-zone-title">Drop raw videos or photos anywhere</p>
+            <p class="muted small-text">16 KB lazy slicing · 1 MB SCTP + 16 MB disk credit flow control</p>
+            <button id="pick-files-btn" class="btn btn-secondary" type="button">Mount Files to Queue</button>
+            <p class="ios-note">
+              <strong>iOS Tip:</strong> Pick from <strong>Browse / Files</strong> instead of Photo Library to preserve raw ProRes/HEIC bytes without transcoding.
+            </p>
+          </div>
+
+          <div id="outbound-list" class="transfer-list" aria-live="polite"></div>
+        </section>
+
+        <!-- Inbound Receiver Cartridge Bay -->
+        <section class="card transfer-panel" aria-labelledby="receive-heading">
+          <div class="card-header">
+            <div>
+              <span class="micro-label">INBOUND BAY</span>
+              <h2 id="receive-heading">Incoming Cartridges</h2>
+              <p id="receiver-engine-subtitle" class="muted small-text">Zero-RAM direct disk pipeline</p>
+            </div>
+            <span id="inbound-count-pill" class="mono-pill">0 INCOMING</span>
+          </div>
+
+          <div id="inbound-batch-bar" class="batch-bar" hidden>
+            <div class="batch-bar-text">
+              <strong id="batch-summary-label">Incoming batch ready</strong>
+              <span id="batch-summary-sub" class="muted small-text"></span>
+            </div>
+            <div class="batch-bar-actions">
+              <button id="accept-all-sw-btn" class="btn btn-primary" type="button" hidden>Accept All (Stream)</button>
+              <button id="save-folder-btn" class="btn btn-primary" type="button" hidden>Save Batch to Folder</button>
+            </div>
+          </div>
+
+          <div id="inbound-empty" class="empty-state">
+            Awaiting incoming media cartridges from peer…
+          </div>
+          <div id="inbound-list" class="transfer-list" aria-live="polite"></div>
+        </section>
+      </div>
+    </section>
+
+    <footer class="app-footer">
+      <span>BITSTREAM // END-TO-END DTLS WEBRTC · 64-BIT INCREMENTAL SHA-256 · FLAT &lt; 50 MB RAM</span>
+      <span class="mono-text muted">NO CLOUD RELAY FOR FILE PAYLOADS</span>
+    </footer>
+  </div>
+</body>
+</html>

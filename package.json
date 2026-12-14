@@ -1,0 +1,24 @@
+{
+  "name": "p2p-zero-ram-file-transfer",
+  "version": "1.0.0",
+  "description": "Production-ready WebRTC P2P file transfer with zero-RAM disk streaming, incremental SHA-256 verification, and dual QR + 6-digit PIN pairing.",
+  "type": "module",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test test/transfer.test.js"
+  },
+  "keywords": [
+    "webrtc",
+    "p2p",
+    "file-transfer",
+    "streaming",
+    "service-worker",
+    "sha256"
+  ],
+  "license": "MIT",
+  "dependencies": {
+    "express": "^4.21.2",
+    "ws": "^8.18.1"
+  }
+}
